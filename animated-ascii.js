@@ -19,7 +19,9 @@
   const FONT = "'Courier New', ui-monospace, Menlo, monospace";
   const CHAR_ASPECT = 0.6;             // monospace glyph width ÷ height
   const CHAR_SIZE = 9.5;               // character height in px: smaller = more detail
-  const REVEAL_SECONDS = 3.4;
+  const REVEAL_SECONDS = 8.2;
+  const DRONE_STEP1_DUR = 2.2;         // Step 1: ground launch -> rotating 3D globe
+  const DRONE_STEP2_DUR = 2.7;         // Step 2: 3D globe -> portrait formation
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const canvas = document.getElementById("portrait");
@@ -56,6 +58,25 @@
     const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
     return s - Math.floor(s);
   };
+
+  // Assign multi-step drone-show launch, 3D-globe staging, flight arc, and hover parameters.
+  function initDrone(cell, fdNorm) {
+    const { c, r } = cell;
+    cell.step1Delay = 0.15 + (1 - r / rows) * 0.75 + hash(c, r, 3) * 0.55;
+    cell.step2Delay = 4.2 + clamp(fdNorm, 0, 1) * 2.1 + hash(c, r, 4) * 0.65;
+    cell.step1Dur = DRONE_STEP1_DUR + hash(r, c, 5) * 0.5;
+    cell.step2Dur = DRONE_STEP2_DUR + hash(r, c, 6) * 0.7;
+    cell.startX = offsetX + (hash(c, r, 11) * 1.2 - 0.1) * cols * cellW;
+    cell.startY = stage.h + 15 + hash(c, r, 12) * 80;
+    // Intermediate 3D sphere coordinates (theta, phi) for the rotating sky-globe formation.
+    cell.sphereTheta = hash(c, r, 18) * 6.283;
+    cell.spherePhi = Math.acos(2 * hash(c, r, 19) - 1);
+    cell.arcX = (hash(c, r, 13) - 0.5) * stage.w * 0.2;
+    cell.arcY = -Math.abs(hash(c, r, 14)) * stage.h * 0.16;
+    cell.hoverPhaseX = hash(c, r, 15) * 6.283;
+    cell.hoverPhaseY = hash(c, r, 16) * 6.283;
+    cell.hoverSpeed = 0.7 + hash(c, r, 17) * 0.7;
+  }
 
   // Is point (x, y) inside the polygon [[x, y], ...]?
   const pointInPoly = (x, y, poly) => {
@@ -166,8 +187,8 @@
         const onBody = (settings.body || []).some((poly) => pointInPoly(c / cols, r / rows, poly));
         cell.hair = fd > 1 && lum < 0.33 && !onBody ? clamp((fd - 1) * 1.4, 0, 1) * smooth(fcy - face.h * rows, rows * 0.7, r) : 0;
         cell.body = r / rows;   // 0 at the top → 1 at the bottom (used for breathing)
-        // Reveal from the face outwards, with a little randomness.
-        cell.delay = 0.4 + clamp(fd / 3.2, 0, 1) * (REVEAL_SECONDS - 1.2) + hash(c, r) * 0.6;
+        // Drone show: Step 1 (ground -> sky canopy), Step 2 (face), Step 3 (outer portrait).
+        initDrone(cell, fd / 3.2);
         cell.seed = hash(r, c, 7);
         if (inHand && fingers.length) {
           // Find the nearest finger line (distance in character heights) and how far along it we are.
@@ -301,15 +322,17 @@
           ch = a < Math.PI / 8 || a > (7 * Math.PI) / 8 ? "-" : a < (3 * Math.PI) / 8 ? "\\" : a < (5 * Math.PI) / 8 ? "|" : "/";
         }
         const strand = Math.floor((c + Math.sin(r * 0.08) * 2.5) / 1.5);
-        cells.push({
+        const flyCell = {
           c, r, R: R / n, G: G / n, B: B / n, lum: 0.3, wisp: ch,
           fade: clamp(cover * 2.2, 0.25, 0.85),          // thin strands are faint
           hair: 1, strand, body: r / rows,
           sPhase: hash(strand, 1) * 6.283, sSpeed: 0.6 + hash(strand, 2) * 0.8,
           // Flyaways always catch the wind, more on the windward side.
           sAmp: (0.7 + hash(strand, 3) * 0.8) * (0.4 + 0.6 * smooth(face.x - 0.05, face.x + 0.3, c / cols)),
-          delay: 0.4 + (REVEAL_SECONDS - 1.2) + hash(c, r) * 0.6, seed: hash(r, c, 7),
-        });
+          seed: hash(r, c, 7),
+        };
+        initDrone(flyCell, 0.95);
+        cells.push(flyCell);
       }
     }
   }
@@ -400,14 +423,13 @@
 
     drawBackdrop(t, motion, dark);
 
-    // Camera: starts close on the eyes and pulls back during the reveal,
-    // then keeps a slow drift and gentle push-in.
+    // Camera: starts wide to watch the stepped drone swarm launch and assemble,
+    // then gently pushes in with a slow drift.
     const face = settings.face || { x: 0.5, y: 0.35 };
-    const eyeY = eyes.length ? eyes[0].cy / rows : face.y;
-    const intro = easeOut(t / (REVEAL_SECONDS + 1.6));
+    const intro = easeOut(t / (REVEAL_SECONDS + 0.8));
     const fx = offsetX + face.x * cols * cellW;
-    const fy = offsetY + (eyeY + (face.y - eyeY) * intro) * rows * cellH;
-    const zoom = (1 + (1 - intro) * 0.9 * motion) *
+    const fy = offsetY + face.y * rows * cellH;
+    const zoom = (1 - (1 - intro) * 0.12 * motion) *
                  (1 + motion * 0.05 * smooth(REVEAL_SECONDS, REVEAL_SECONDS + 5, t) * (0.5 - 0.5 * Math.cos(t * 0.14)));
     const driftX = Math.sin(t * 0.21) * 8 * motion, driftY = Math.cos(t * 0.17) * 5 * motion;
     const breathe = Math.sin(t * 1.25) * motion;  // ~12 breaths a minute
@@ -449,14 +471,28 @@
     let lastStyle = "";
     const glowing = [];   // characters to re-draw with a light overlay
 
+    const cubicEase = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+
     for (const cell of cells) {
-      // Reveal: characters scramble, then settle into place.
-      const p = (t - cell.delay) / 0.7;
-      if (p <= 0) continue;
+      // Multi-step drone takeoff:
+      // Step 1: Ground staging -> Sky canopy constellation
+      // Step 2 & 3: Sky canopy -> Face & eyes first, then hair & outer portrait
+      const skipFlight = reduceMotion || (calib && !calib.done);
+      const t1 = skipFlight ? 1 : clamp((t - cell.step1Delay) / cell.step1Dur, 0, 1);
+      const t2 = skipFlight ? 1 : clamp((t - cell.step2Delay) / cell.step2Dur, 0, 1);
+      if (!skipFlight && t < 0.05) continue;
+      const e1 = cubicEase(t1), e2 = cubicEase(t2);
+      const inFlight = (t1 > 0 && t1 < 1) || (t2 > 0 && t2 < 1);
+
       let ch = cell.ch, color = cell.color, alpha = cell.fade;
-      if (p < 1) {
-        alpha *= p;
-        ch = SCRAMBLE[(Math.floor(t * 30 + cell.seed * 100)) % SCRAMBLE.length];
+      if (t1 === 0) {
+        // Step 0: Ground standby LED pulsing before launch.
+        alpha *= 0.25 + 0.15 * Math.sin(t * 4 + cell.seed * 20);
+        ch = ".";
+      } else if (t2 < 0.92) {
+        // In Step 1 (sky canopy) or Step 2/3 (locking into formation): glowing drone dot/glyph.
+        alpha *= 0.45 + 0.55 * Math.max(e1 * 0.7, e2);
+        ch = t2 < 0.65 ? "•" : SCRAMBLE[(Math.floor(t * 24 + cell.seed * 100)) % SCRAMBLE.length];
       }
 
       let x = offsetX + cell.c * cellW;
@@ -464,15 +500,11 @@
       let glow = 0;
 
       // Shoulders rise and fall a little with each breath.
-      // Breathing moves the whole lower body: the chest rises, widens slightly and settles,
-      // and the shoulders sway a touch from side to side.
       const lower = smooth(0.45, 1, cell.body);
       y -= breathe * 3.2 * lower;
       x += (x - chestX) * 0.006 * breathe * lower + Math.sin(t * 0.55) * 1.6 * lower * motion;
 
       // Hair sways like it is caught in a soft breeze.
-      // Hair: gusts push the strands that catch the wind in the wind's direction,
-      // then they settle back. The push grows toward the tips.
       if (cell.hair) {
         const w = cell.hair * motion * cell.sAmp;
         const sp = cell.sSpeed, ph = cell.sPhase;
@@ -481,6 +513,87 @@
         x += (wind.x * gust * 2.4 + flutter) * w * cellW;
         y += (wind.y * gust * 2.4) * w * cellH * 0.6;
       }
+
+      // Apply 2-stage curved flight: Ground -> Rotating 3D Globe -> Portrait.
+      if (t2 < 1) {
+        const targetX = x, targetY = y;
+        const globeR = Math.min(stage.w, stage.h) * 0.24;
+        const spin = t * 0.75;
+        const sinPhi = Math.sin(cell.spherePhi);
+        const gx = stage.w * 0.5 + globeR * sinPhi * Math.cos(cell.sphereTheta + spin);
+        const gy = stage.h * 0.38 + globeR * Math.cos(cell.spherePhi) * 0.88 + globeR * 0.18 * sinPhi * Math.sin(cell.sphereTheta + spin);
+        const gz = sinPhi * Math.sin(cell.sphereTheta + spin); // -1..1 depth on globe
+
+        if (t2 === 0) {
+          const arc1 = Math.sin(t1 * Math.PI);
+          x = cell.startX + (gx - cell.startX) * e1 + cell.arcX * 0.45 * arc1;
+          y = cell.startY + (gy - cell.startY) * e1 + cell.arcY * 0.45 * arc1;
+          if (t1 >= 1 && gz > 0.2) glow = Math.max(glow, gz * 0.45);
+          if (t1 > 0 && t1 < 1) {
+            glow = Math.max(glow, 0.4 * arc1);
+            const pt = Math.max(0, t1 - 0.05), pe = cubicEase(pt), pa = Math.sin(pt * Math.PI);
+            glowing.push("·", cell.startX + (gx - cell.startX) * pe + cell.arcX * 0.45 * pa,
+                         cell.startY + (gy - cell.startY) * pe + cell.arcY * 0.45 * pa, 0.3 * arc1 * cell.fade);
+          }
+        } else {
+          const arc2 = Math.sin(t2 * Math.PI);
+          x = gx + (targetX - gx) * e2 + cell.arcX * arc2;
+          y = gy + (targetY - gy) * e2 + cell.arcY * arc2;
+          glow = Math.max(glow, 0.55 * arc2);
+          const pt = Math.max(0, t2 - 0.05), pe = cubicEase(pt), pa = Math.sin(pt * Math.PI);
+          glowing.push("·", gx + (targetX - gx) * pe + cell.arcX * pa,
+                       gy + (targetY - gy) * pe + cell.arcY * pa, 0.4 * arc2 * cell.fade);
+        }
+      }
+
+      // Independent drone hover micro-motion once in formation.
+      const hover = e2 * motion;
+      if (hover > 0) {
+        x += Math.sin(t * cell.hoverSpeed + cell.hoverPhaseX) * 1.4 * hover;
+        y += Math.cos(t * cell.hoverSpeed * 0.87 + cell.hoverPhaseY) * 1.4 * hover;
+      }
+
+      // Stepped 8-act choreographed drone light show once assembled.
+      if (t2 >= 1 && motion > 0) {
+        const actLen = 5.0;
+        const cycle = Math.max(0, t - REVEAL_SECONDS) % (actLen * 8);
+        const act = Math.floor(cycle / actLen);
+        const actT = (cycle % actLen) / actLen;        // 0..1 within current act
+        const prog = actT * 1.4 - 0.2;
+        const u = cell.c / cols, v = cell.r / rows;
+        if (act === 5) {
+          // Act 5: Synchronized Checkerboard Matrix Strobe
+          const pulse = Math.max(0, Math.sin(actT * Math.PI * 3));
+          if (((cell.c + cell.r) & 1) === (Math.floor(actT * 3) & 1)) glow = Math.max(glow, pulse * 0.45);
+        } else if (act === 6) {
+          // Act 6: 3D Rippling Curtain Wave
+          const wave = Math.sin(u * 10 + t * 2.1) * Math.cos(v * 8 - t * 1.6);
+          const env = Math.sin(actT * Math.PI);
+          y -= wave * 3.2 * env * motion;
+          if (wave > 0.35) glow = Math.max(glow, (wave - 0.35) * 0.8 * env);
+        } else if (act === 7) {
+          // Act 7: Starlight Twinkle Finale
+          const tw = Math.sin(t * 4.5 + cell.seed * 40);
+          if (tw > 0.6) glow = Math.max(glow, (tw - 0.6) * 1.6 * Math.sin(actT * Math.PI));
+        } else {
+          const du = u - face.x, dv = v - face.y;
+          const ang = (Math.atan2(dv, du) + Math.PI) / (Math.PI * 2);
+          const metric = act === 0 ? u
+                       : act === 1 ? Math.hypot(du, dv) * 1.45
+                       : act === 2 ? (u + v) * 0.5
+                       : act === 3 ? v
+                       : ang; // act === 4: Spiral Vortex Sweep
+          const band = 1 - Math.abs(metric - prog) * 5.5;
+          if (band > 0) {
+            glow = Math.max(glow, band * 0.5);
+            if (act === 1) { const d = Math.hypot(du, dv) || 1; x += (du / d) * band * 3.5 * motion; y += (dv / d) * band * 3.5 * motion; }
+            if (act === 3) y -= band * 4.5 * motion;
+            if (act === 4) { x += -dv * band * 6 * motion; y += du * band * 6 * motion; }
+          }
+        }
+      }
+
+      const p = t2;
 
       // Fingers: a dark gap between them, a brighter core, and a glint that runs
       // from knuckle to fingertip, one finger after another.
@@ -523,8 +636,8 @@
         const band = 1 - Math.abs(rd - radius) / 50;
         if (band > 0) {
           const k = band * band * (1 - rp.age / 2.5);
-          x += (rdx / (rd || 1)) * k * 10; y += (rdy / (rd || 1)) * k * 10;
-          glow = Math.max(glow, k);
+          x += (rdx / (rd || 1)) * k * 10; y += (rdy / (rd || 1)) * k * 10 - k * 7;
+          glow = Math.max(glow, k * 1.15);
         }
       }
 
@@ -602,12 +715,40 @@
     }
     ctx.globalAlpha = 1;
 
-    // Floating dust motes.
-    ctx.fillStyle = dark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.2)";
+    // Floating dust motes / twinkling night-sky stars.
     for (const d of dust) {
+      const twinkle = 0.45 + 0.55 * Math.sin(t * 2.2 + d.p * 3);
+      ctx.fillStyle = dark ? `rgba(255,255,255,${0.4 * twinkle})` : `rgba(0,0,0,${0.2 * twinkle})`;
       const x = S.x + ((d.x + t * 0.004 * d.s) % 1) * S.w;
       const y = S.y + ((d.y - t * 0.006 * d.s + 1) % 1) * S.h + Math.sin(t * 0.5 + d.p) * 8;
       ctx.fillRect(x, y, d.s * 1.8, d.s * 1.8);
+    }
+
+    // Ground launchpad glow & subtle sky searchlight beams during takeoff.
+    if (dark && motion > 0 && t < REVEAL_SECONDS) {
+      const launchGlow = Math.sin(clamp(t / REVEAL_SECONDS, 0, 1) * Math.PI);
+      const pad = ctx.createLinearGradient(0, S.h * 0.78, 0, S.h);
+      pad.addColorStop(0, "rgba(0,0,0,0)");
+      pad.addColorStop(1, `rgba(120,180,255,${0.14 * launchGlow})`);
+      ctx.fillStyle = pad;
+      ctx.fillRect(S.x, S.y + S.h * 0.78, S.w, S.h * 0.22);
+    }
+
+    // Occasional patrol drone / shooting star streaking across the backdrop sky.
+    if (dark && motion > 0) {
+      const st = t % 7.5;
+      if (st < 1.1) {
+        const p = st / 1.1;
+        const seed = Math.floor(t / 7.5);
+        const sx = S.x + hash(seed, 1) * S.w * 0.7 + p * S.w * 0.35;
+        const sy = S.y + (0.08 + hash(seed, 2) * 0.35) * S.h + p * S.h * 0.14;
+        ctx.strokeStyle = `rgba(255,255,255,${Math.sin(p * Math.PI) * 0.55})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 38, sy - 15);
+        ctx.stroke();
+      }
     }
   }
 
@@ -621,8 +762,8 @@
     bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.6;
-    ctx.filter = "blur(5px)";
+    ctx.globalAlpha = 0.72;
+    ctx.filter = "blur(6px)";
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.restore();
   }

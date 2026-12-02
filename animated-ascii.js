@@ -657,9 +657,10 @@
       if (alpha !== lastAlpha) { ctx.globalAlpha = alpha; lastAlpha = alpha; }
       // Render each cell as a sharp, distinct circular drone/light particle.
       const px = x + cellW * 0.5, py = y + cellH * 0.5;
-      const rad = t1 === 0 ? cellW * 0.22
+      const mScale = W < 768 ? 1.18 : 1;
+      const rad = (t1 === 0 ? cellW * 0.22
                 : t2 < 0.92 ? cellW * 0.36
-                : cellW * (0.18 + cell.ink * 0.27);
+                : cellW * (0.18 + cell.ink * 0.27)) * mScale;
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, 6.283);
       ctx.fill();
@@ -887,7 +888,7 @@
     bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.14;
+    ctx.globalAlpha = W < 768 ? 0.24 : 0.16;
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.restore();
   }
@@ -895,7 +896,8 @@
   // Finishing touches over the whole frame: vignette, film grain, fade from black.
   function drawLens(t, dark) {
     const S = stage, cx = S.x + S.w / 2, cy = S.y + S.h / 2;
-    const vig = ctx.createRadialGradient(cx, cy, S.h * 0.45, cx, cy, S.w * 0.66);
+    const minD = Math.min(S.w, S.h), maxD = Math.max(S.w, S.h);
+    const vig = ctx.createRadialGradient(cx, cy, minD * 0.38, cx, cy, maxD * 0.72);
     vig.addColorStop(0, "rgba(0,0,0,0)");
     vig.addColorStop(1, dark ? "rgba(0,0,0,0.6)" : "rgba(0,0,0,0.25)");
     ctx.fillStyle = vig;

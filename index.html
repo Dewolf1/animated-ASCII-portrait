@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#050506" />
+  <meta property="og:title" content="For You, My Dove" />
+  <meta property="og:description" content="A living sky of drifting lights." />
+  <meta property="og:type" content="website" />
   <title>Animated ASCII Portrait</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -55,6 +59,8 @@
     <button type="button" data-act="replay" title="Replay drone show (R)">Replay</button>
     <button type="button" data-act="calib" title="Set eyes &amp; chin (C)">Eyes</button>
     <button type="button" data-act="theme" title="Switch theme (T)">Theme</button>
+    <button type="button" id="btn-sound" data-act="sound" title="Toggle gentle music">&#9834; On</button>
+    <button type="button" id="btn-letter" data-act="letter" title="Open love letter" hidden>&hearts;</button>
     <label title="Choose another photo">Photo<input id="picker2" type="file" accept="image/*" hidden /></label>
   </div>
 

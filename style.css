@@ -24,7 +24,7 @@ body[data-theme="paper"] { background: #f2f2f2; }
   font: 15px/1.6 ui-monospace, Menlo, monospace;
   color: #e9e9e9;
 }
-#welcome[hidden], #toast[hidden], #controls[hidden], #love-modal[hidden], #love-error[hidden], #letter-modal[hidden] { display: none; }
+#welcome[hidden], #toast[hidden], #controls[hidden], #controls button[hidden], #love-modal[hidden], #love-error[hidden], #letter-modal[hidden] { display: none; }
 #welcome h1 { font-size: 28px; letter-spacing: 0.08em; }
 #welcome .small { color: #888; font-size: 13px; }
 .button {

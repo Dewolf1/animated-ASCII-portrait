@@ -57,6 +57,96 @@
     x: Math.random(), y: Math.random(), s: 0.2 + Math.random() * 0.8, p: Math.random() * 6.28,
   }));
 
+  // Pre-rendered soft glow sprite for fast, silky-smooth particle halos.
+  const glowSprite = document.createElement("canvas");
+  glowSprite.width = glowSprite.height = 32;
+  {
+    const gctx = glowSprite.getContext("2d");
+    const g = gctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.45, "rgba(255,255,255,0.45)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, 32, 32);
+  }
+
+  // ---------- Sweet, warm Web Audio (felt-piano / music-box timbre) ----------
+  let audioCtx = null, audioBus = null, soundOn = true, musicTimer = null, noteStep = 0;
+  const MELODY = [
+    349.23, 440.00, 523.25, 659.25, 523.25, 440.00,   // Fmaj7
+    392.00, 493.88, 587.33, 659.25, 587.33, 493.88,   // G6
+    329.63, 392.00, 493.88, 659.25, 493.88, 392.00,   // Em7
+    293.66, 349.23, 440.00, 523.25, 440.00, 349.23,   // Dm7
+  ];
+  function ensureAudio() {
+    if (!soundOn) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      const master = audioCtx.createGain();
+      master.gain.value = 0.28;
+      const lpf = audioCtx.createBiquadFilter();
+      lpf.type = "lowpass";
+      lpf.frequency.value = 1350;
+      lpf.Q.value = 0.6;
+      const delay = audioCtx.createDelay();
+      delay.delayTime.value = 0.32;
+      const fb = audioCtx.createGain();
+      fb.gain.value = 0.28;
+      const echoLpf = audioCtx.createBiquadFilter();
+      echoLpf.type = "lowpass";
+      echoLpf.frequency.value = 850;
+      lpf.connect(master);
+      lpf.connect(delay);
+      delay.connect(echoLpf);
+      echoLpf.connect(fb);
+      fb.connect(delay);
+      echoLpf.connect(master);
+      master.connect(audioCtx.destination);
+      audioBus = lpf;
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    if (!musicTimer && image) {
+      musicTimer = setInterval(() => {
+        if (soundOn && image && !document.hidden) {
+          playWarmNote(MELODY[noteStep % MELODY.length], 0.14, 2.2);
+          noteStep++;
+        }
+      }, 640);
+    }
+    return audioCtx;
+  }
+  function playWarmNote(freq, vol = 0.18, dur = 2.0) {
+    if (!soundOn) return;
+    const ctxA = ensureAudio();
+    if (!ctxA || !audioBus || ctxA.state !== "running") return;
+    const now = ctxA.currentTime;
+    const g = ctxA.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    g.connect(audioBus);
+
+    for (const [type, detune, amp] of [["sine", -3, 0.7], ["sine", 3, 0.7], ["triangle", 0, 0.14]]) {
+      const osc = ctxA.createOscillator();
+      const og = ctxA.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      osc.detune.value = detune;
+      og.gain.value = amp;
+      osc.connect(og);
+      og.connect(g);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+  }
+  function playLoveChord() {
+    [349.23, 440.00, 523.25, 659.25, 783.99].forEach((f, idx) => {
+      setTimeout(() => playWarmNote(f, 0.17, 2.8), idx * 95);
+    });
+  }
+
   // ---------- Helpers ----------
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -667,15 +757,37 @@
       if (glow > 0.03) glowing.push(px, py, rad * 1.15, glow * cell.fade);
     }
 
-    // Light overlay for glowing particles: fades smoothly with the glow amount.
-    ctx.fillStyle = dark ? "#ffffff" : "#000000";
-    for (let i = 0; i < glowing.length; i += 4) {
-      ctx.globalAlpha = Math.min(1, glowing[i + 3] * 0.8);
-      ctx.beginPath();
-      ctx.arc(glowing[i], glowing[i + 1], glowing[i + 2], 0, 6.283);
-      ctx.fill();
+    // Light overlay for glowing particles: fast pre-rendered soft halo sprite.
+    if (dark) {
+      for (let i = 0; i < glowing.length; i += 4) {
+        ctx.globalAlpha = Math.min(1, glowing[i + 3] * 0.85);
+        const r = glowing[i + 2] * 1.45;
+        ctx.drawImage(glowSprite, glowing[i] - r, glowing[i + 1] - r, r * 2, r * 2);
+      }
+    } else {
+      ctx.fillStyle = "#000000";
+      for (let i = 0; i < glowing.length; i += 4) {
+        ctx.globalAlpha = Math.min(1, glowing[i + 3] * 0.65);
+        ctx.beginPath();
+        ctx.arc(glowing[i], glowing[i + 1], glowing[i + 2], 0, 6.283);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
+
+    // Guided calibration markers on mobile & desktop.
+    if (calib && !calib.done && calib.pts.length) {
+      ctx.strokeStyle = "#7dff9e";
+      ctx.lineWidth = 1.5;
+      for (const [px, py] of calib.pts) {
+        const sx = offsetX + px * cols * cellW, sy = offsetY + py * rows * cellH;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 10, 0, 6.283);
+        ctx.moveTo(sx - 15, sy); ctx.lineTo(sx + 15, sy);
+        ctx.moveTo(sx, sy - 15); ctx.lineTo(sx, sy + 15);
+        ctx.stroke();
+      }
+    }
 
     if (debug) {   // press D to check eye/face positions against the photo
       ctx.globalAlpha = 0.4;
@@ -750,12 +862,14 @@
       if (loveInput) loveInput.value = "";
     }
 
-    // Trigger celebratory bursts as each word pops in.
+    // Trigger celebratory bursts + sweet rising chimes as each word pops in.
     const wordTimes = [0, 0.75, 1.5];
+    const chimeNotes = [523.25, 659.25, 783.99];
     while (loveBurstStage < wordTimes.length && lt >= wordTimes[loveBurstStage]) {
       const bx = W * (0.35 + loveBurstStage * 0.15);
       const by = H * 0.76;
       for (let i = 0; i < 16; i++) spawnHeart(bx + (Math.random() - 0.5) * 60, by + (Math.random() - 0.5) * 30, true);
+      playWarmNote(chimeNotes[loveBurstStage], 0.2, 2.2);
       loveBurstStage++;
     }
 
@@ -951,6 +1065,8 @@
   const loveClose = document.getElementById("love-close");
   const letterModal = document.getElementById("letter-modal");
   const letterClose = document.getElementById("letter-close");
+  const btnSound = document.getElementById("btn-sound");
+  const btnLetter = document.getElementById("btn-letter");
   const showToast = (html) => { toast.innerHTML = html; toast.hidden = !html; };
 
   if (loveClose && loveModal) loveClose.addEventListener("click", () => { loveModal.hidden = true; });
@@ -965,6 +1081,8 @@
         for (let i = 0; i < 55; i++) {
           spawnHeart(stage.w * (0.15 + Math.random() * 0.7), stage.h * (0.35 + Math.random() * 0.45), true);
         }
+        playLoveChord();
+        if (btnLetter) btnLetter.hidden = false;
         if (letterModal) letterModal.hidden = false;
       } else {
         if (loveError) loveError.hidden = false;
@@ -999,9 +1117,15 @@
   if (controls) {
     controls.addEventListener("click", (e) => {
       const act = e.target.dataset && e.target.dataset.act;
-      if (act === "replay") resetShow();
+      if (act === "replay") { ensureAudio(); resetShow(); }
       if (act === "calib") startCalib();
       if (act === "theme") { theme = theme === "dark" ? "paper" : "dark"; localStorage.setItem("ascii-theme", theme); applyTheme(); }
+      if (act === "letter" && letterModal) { letterModal.hidden = false; playLoveChord(); }
+      if (act === "sound") {
+        soundOn = !soundOn;
+        if (btnSound) btnSound.textContent = soundOn ? "♪ On" : "♪ Off";
+        if (soundOn) ensureAudio();
+      }
     });
   }
 
@@ -1050,6 +1174,7 @@
   document.addEventListener("pointerleave", () => { mouse.active = false; });
   window.addEventListener("blur", () => { mouse.active = false; });
   window.addEventListener("pointerdown", (e) => {
+    ensureAudio();
     if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls, #love-modal, #letter-modal")) return;
     if (calib && calib.done) { calib = null; showToast(""); return; }
     if (calib) { calibClick(e.clientX, e.clientY); return; }

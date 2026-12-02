@@ -103,8 +103,9 @@
 
     // Portrait fills the frame height and runs off the bottom edge, like a film close-up.
     const imgAspect = image.width / image.height;
+    const charSize = W < 768 ? 10.5 : CHAR_SIZE;
     const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.1) : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
-    rows = clamp(Math.round(portraitH / CHAR_SIZE), 40, 130);   // chunky but detailed characters
+    rows = clamp(Math.round(portraitH / charSize), 40, 130);   // chunky but detailed characters
     cols = Math.round((rows * imgAspect) / CHAR_ASPECT);
     cellH = portraitH / rows; cellW = cellH * CHAR_ASPECT;
     offsetX = stage.x + (stage.w - cols * cellW) / 2;
@@ -404,7 +405,7 @@
     requestAnimationFrame(frame);
     const W = window.innerWidth, H = window.innerHeight;
     const t = (now - startTime) / 1000;
-    const motion = calib && !calib.done ? 0 : reduceMotion ? 0.2 : 1;   // hold still during set-up
+    const motion = calib && !calib.done ? 0 : 1;   // hold still during set-up
     const dark = theme === "dark";
     const S = stage;
 
@@ -477,7 +478,7 @@
       // Multi-step drone takeoff:
       // Step 1: Ground staging -> Sky canopy constellation
       // Step 2 & 3: Sky canopy -> Face & eyes first, then hair & outer portrait
-      const skipFlight = reduceMotion || (calib && !calib.done);
+      const skipFlight = calib && !calib.done;
       const t1 = skipFlight ? 1 : clamp((t - cell.step1Delay) / cell.step1Dur, 0, 1);
       const t2 = skipFlight ? 1 : clamp((t - cell.step2Delay) / cell.step2Dur, 0, 1);
       if (!skipFlight && t < 0.05) continue;
@@ -807,18 +808,20 @@
   // Nothing is uploaded anywhere: the photo is read and drawn right here on your computer.
   const welcome = document.getElementById("welcome");
   const toast = document.getElementById("toast");
+  const controls = document.getElementById("controls");
   const showToast = (html) => { toast.innerHTML = html; toast.hidden = !html; };
 
   function loadFile(file) {
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!file || (file.type && !file.type.startsWith("image/"))) return;
     const reader = new FileReader();
     reader.onload = () => {
       // A new photo: keep the wind/clothing defaults, but eyes and hand are unknown until set up.
       const base = window.PORTRAIT_SETTINGS || {};
       load(reader.result, { face: base.face || { x: 0.5, y: 0.42, w: 0.18, h: 0.28 }, wind: base.wind });
       if (welcome) welcome.hidden = true;
-      showToast("Photo loaded. Press <b>C</b> and click your eyes and chin to switch on blinking and eye-tracking.");
-      setTimeout(() => { if (!calib) showToast(""); }, 8000);
+      if (controls) controls.hidden = false;
+      showToast("Photo loaded. Tap <b>Eyes</b> (or press <b>C</b>) and tap your eyes and chin.");
+      setTimeout(() => { if (!calib) showToast(""); }, 6000);
     };
     reader.readAsDataURL(file);
   }
@@ -826,6 +829,16 @@
   window.addEventListener("drop", (e) => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
   const picker = document.getElementById("picker");
   if (picker) picker.addEventListener("change", () => loadFile(picker.files[0]));
+  const picker2 = document.getElementById("picker2");
+  if (picker2) picker2.addEventListener("change", () => loadFile(picker2.files[0]));
+  if (controls) {
+    controls.addEventListener("click", (e) => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === "replay") startTime = performance.now();
+      if (act === "calib") startCalib();
+      if (act === "theme") { theme = theme === "dark" ? "paper" : "dark"; localStorage.setItem("ascii-theme", theme); applyTheme(); }
+    });
+  }
 
   // ---------- Set-up mode (press C): click left eye, right eye, chin ----------
   let calib = null;
@@ -867,10 +880,12 @@
     mouse.x = x; mouse.y = y; mouse.active = true;
   };
   window.addEventListener("pointermove", (e) => setMouse(e.clientX, e.clientY));
+  window.addEventListener("pointerup", (e) => { if (e.pointerType === "touch") mouse.active = false; });
+  window.addEventListener("pointercancel", () => { mouse.active = false; });
   document.addEventListener("pointerleave", () => { mouse.active = false; });
   window.addEventListener("blur", () => { mouse.active = false; });
   window.addEventListener("pointerdown", (e) => {
-    if (e.target.closest && e.target.closest("#welcome, #toast pre")) return;
+    if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls")) return;
     if (calib && calib.done) { calib = null; showToast(""); return; }
     if (calib) { calibClick(e.clientX, e.clientY); return; }
     setMouse(e.clientX, e.clientY);
@@ -896,7 +911,7 @@
   window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(build, 150); });
 
   build();   // size the canvas right away, even before a photo is chosen
-  if (window.PORTRAIT_SRC) load(window.PORTRAIT_SRC);
+  if (window.PORTRAIT_SRC) { load(window.PORTRAIT_SRC); if (controls) controls.hidden = false; }
   else if (welcome) welcome.hidden = false;   // no photo yet: show the "choose a photo" screen
   requestAnimationFrame(frame);
 })();

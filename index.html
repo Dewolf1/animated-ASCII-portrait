@@ -20,6 +20,13 @@
 
   <div id="toast" hidden></div>
 
+  <div id="controls" hidden>
+    <button type="button" data-act="replay" title="Replay drone show (R)">Replay</button>
+    <button type="button" data-act="calib" title="Set eyes &amp; chin (C)">Eyes</button>
+    <button type="button" data-act="theme" title="Switch theme (T)">Theme</button>
+    <label title="Choose another photo">Photo<input id="picker2" type="file" accept="image/*" hidden /></label>
+  </div>
+
   <script src="portrait.js"></script>
   <!-- Your own photo + settings (created by tools/embed-photo.js, never committed) -->
   <script src="my-portrait.js" onerror="this.remove()"></script>

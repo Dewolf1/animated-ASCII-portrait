@@ -108,9 +108,9 @@
 
     // Portrait fills the frame height and runs off the bottom edge, like a film close-up.
     const imgAspect = image.width / image.height;
-    const charSize = W < 768 ? 10.5 : CHAR_SIZE;
+    const charSize = W < 768 ? 8.2 : CHAR_SIZE;
     const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.1) : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
-    rows = clamp(Math.round(portraitH / charSize), 40, 130);   // chunky but detailed characters
+    rows = clamp(Math.round(portraitH / charSize), 48, 130);   // crisp detailed characters on mobile & desktop
     cols = Math.round((rows * imgAspect) / CHAR_ASPECT);
     cellH = portraitH / rows; cellW = cellH * CHAR_ASPECT;
     offsetX = stage.x + (stage.w - cols * cellW) / 2;
@@ -243,8 +243,8 @@
     for (const k of cells) if (!k.hand) k.lum = clamp((k.lum - lo) / (hi - lo || 1), 0, 1);
 
     // Feather: how many cells each character is from the background (or the photo's edge).
-    // Characters near the edge fade out, so the portrait melts into the backdrop.
-    const FEATHER = Math.round(60 / cellH);   // ~60px soft edge, whatever the character size
+    // Scaled to grid size so small mobile portraits stay crisp and bright.
+    const FEATHER = clamp(Math.round(Math.min(cols, rows) * 0.08), 3, 7);
     const dist = new Float32Array(cols * rows).fill(FEATHER);
     const queue = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -355,11 +355,11 @@
       cell.ink = ink;
       cell.ch = cell.wisp || RAMP[clamp(Math.round(ink * (RAMP.length - 1)), 0, RAMP.length - 1)];
 
-      // Colour: the photo's own colour, a little more saturated, at the brightness of the tone.
-      const grey = (R + G + B) / 3, sat = 1.35;
+      // Colour: vibrant photo colour, high contrast and bright highlights.
+      const grey = (R + G + B) / 3, sat = 1.55;
       let r = grey + (R - grey) * sat, g = grey + (G - grey) * sat, b = grey + (B - grey) * sat;
       const m = Math.max(r, g, b, 1);
-      const value = theme === "dark" ? 120 + ink * 135 : 110 - ink * 100;
+      const value = theme === "dark" ? 155 + ink * 100 : 100 - ink * 95;
       r = clamp((r / m) * value, 0, 255) | 0; g = clamp((g / m) * value, 0, 255) | 0; b = clamp((b / m) * value, 0, 255) | 0;
       cell.color = `rgb(${r},${g},${b})`;
     }
@@ -474,7 +474,7 @@
 
     ctx.font = `bold ${cellH * 1.1}px ${FONT}`;
     ctx.textBaseline = "top";
-    let lastStyle = "";
+    let lastColor = "", lastAlpha = -1;
     const glowing = [];   // characters to re-draw with a light overlay
 
     const cubicEase = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
@@ -651,9 +651,8 @@
       if (p >= 1 && hash(cell.c, cell.r, Math.floor(t * 4)) > 0.996) glow = Math.max(glow, 0.6);
 
       if (ch === " ") continue;
-      if (color + alpha !== lastStyle) {
-        ctx.fillStyle = color; ctx.globalAlpha = alpha; lastStyle = color + alpha;
-      }
+      if (color !== lastColor) { ctx.fillStyle = color; lastColor = color; }
+      if (alpha !== lastAlpha) { ctx.globalAlpha = alpha; lastAlpha = alpha; }
       ctx.fillText(ch, x, y);
       if (glow > 0.03) glowing.push(ch, x, y, glow * cell.fade);
     }
@@ -773,7 +772,7 @@
     const widths = words.map((w) => ctx.measureText(w).width);
     const totalW = widths.reduce((a, b) => a + b, 0) + gap * (words.length - 1);
     let cx = W * 0.5 - totalW * 0.5;
-    const cy = H * 0.77;
+    const cy = W < 768 ? H * 0.72 : H * 0.77;
     const heartbeat = lt > 2.0 ? 1 + Math.max(0, Math.sin((lt - 2.0) * 3.2)) * 0.05 : 1;
 
     for (let i = 0; i < words.length; i++) {
@@ -861,18 +860,17 @@
     }
   }
 
-  // Glow: a blurred copy of the frame added on top, so the white characters bloom
-  // like a bright screen. Done at low resolution so it stays fast.
+  // Glow: low-res downsampled copy added on top for a subtle, crisp bloom without mobile blur lag.
   const bloom = document.createElement("canvas");
   const bctx = bloom.getContext("2d");
   function drawBloom(W, H) {
-    const bw = Math.ceil(W / 3), bh = Math.ceil(H / 3);
+    const bw = Math.ceil(W / 4), bh = Math.ceil(H / 4);
     if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
     bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.72;
-    ctx.filter = "blur(6px)";
+    ctx.globalAlpha = 0.26;
+    if (W >= 768) ctx.filter = "blur(2.5px)";
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.restore();
   }
@@ -886,7 +884,7 @@
     ctx.fillStyle = vig;
     ctx.fillRect(S.x, S.y, S.w, S.h);
 
-    if (grain) {
+    if (grain && stage.w >= 768) {
       ctx.save();
       ctx.globalAlpha = dark ? 0.05 : 0.06;
       ctx.globalCompositeOperation = "overlay";

@@ -18,7 +18,7 @@
   const SCRAMBLE = "!<>-_\\/[]{}=+*^?#%@$&01";
   const FONT = "'Courier New', ui-monospace, Menlo, monospace";
   const CHAR_ASPECT = 0.6;             // monospace glyph width ÷ height
-  const CHAR_SIZE = 9.5;               // character height in px: smaller = more detail
+  const CHAR_SIZE = 8.5;               // particle spacing in px: smaller = sharper detail
   const REVEAL_SECONDS = 8.2;
   const DRONE_STEP1_DUR = 2.2;         // Step 1: ground launch -> rotating 3D globe
   const DRONE_STEP2_DUR = 2.7;         // Step 2: 3D globe -> portrait formation
@@ -110,7 +110,7 @@
 
     // Portrait fills the frame height and runs off the bottom edge, like a film close-up.
     const imgAspect = image.width / image.height;
-    const charSize = W < 768 ? 8.2 : CHAR_SIZE;
+    const charSize = W < 768 ? 7.5 : CHAR_SIZE;
     const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.1) : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
     rows = clamp(Math.round(portraitH / charSize), 48, 130);   // crisp detailed characters on mobile & desktop
     cols = Math.round((rows * imgAspect) / CHAR_ASPECT);
@@ -655,11 +655,11 @@
       if (ch === " " && t1 > 0 && t2 >= 1) continue;
       if (color !== lastColor) { ctx.fillStyle = color; lastColor = color; }
       if (alpha !== lastAlpha) { ctx.globalAlpha = alpha; lastAlpha = alpha; }
-      // Render each cell as a crisp glowing circular drone/light particle.
+      // Render each cell as a sharp, distinct circular drone/light particle.
       const px = x + cellW * 0.5, py = y + cellH * 0.5;
-      const rad = t1 === 0 ? cellW * 0.3
-                : t2 < 0.92 ? cellW * 0.52
-                : cellW * (0.28 + cell.ink * 0.46);
+      const rad = t1 === 0 ? cellW * 0.22
+                : t2 < 0.92 ? cellW * 0.36
+                : cellW * (0.18 + cell.ink * 0.27);
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, 6.283);
       ctx.fill();
@@ -887,8 +887,7 @@
     bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.26;
-    if (W >= 768) ctx.filter = "blur(2.5px)";
+    ctx.globalAlpha = 0.14;
     ctx.drawImage(bloom, 0, 0, W, H);
     ctx.restore();
   }

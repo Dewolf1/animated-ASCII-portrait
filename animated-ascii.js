@@ -137,17 +137,17 @@
     };
 
     // Background = transparent pixels, plus near-white pixels connected to the
-    // photo's border (flood fill), so plain white backdrops disappear too.
+    // top/upper-side borders (flood fill), so plain white backdrops disappear without eating white shirts.
     const isBackdrop = (c, r) => {
       const j = (r * cols + c) * 4;
       if (px[j + 3] < 200) return true;
       const sat = Math.max(px[j], px[j + 1], px[j + 2]) - Math.min(px[j], px[j + 1], px[j + 2]);
-      return lumAt(c, r) > 0.8 && sat < 30;
+      return lumAt(c, r) > 0.88 && sat < 22;
     };
     const bgMask = new Uint8Array(cols * rows);
     const stack = [];
-    for (let c = 0; c < cols; c++) stack.push(c, 0, c, rows - 1);
-    for (let r = 0; r < rows; r++) stack.push(0, r, cols - 1, r);
+    for (let c = 0; c < cols; c++) stack.push(c, 0);
+    for (let r = 0; r < Math.floor(rows * 0.72); r++) stack.push(0, r, cols - 1, r);
     while (stack.length) {
       const r = stack.pop(), c = stack.pop();
       if (c < 0 || r < 0 || c >= cols || r >= rows || bgMask[r * cols + c] || !isBackdrop(c, r)) continue;
@@ -540,8 +540,8 @@
           if (t1 > 0 && t1 < 1) {
             glow = Math.max(glow, 0.4 * arc1);
             const pt = Math.max(0, t1 - 0.05), pe = cubicEase(pt), pa = Math.sin(pt * Math.PI);
-            glowing.push("·", cell.startX + (gx - cell.startX) * pe + cell.arcX * 0.45 * pa,
-                         cell.startY + (gy - cell.startY) * pe + cell.arcY * 0.45 * pa, 0.3 * arc1 * cell.fade);
+            glowing.push(cell.startX + (gx - cell.startX) * pe + cell.arcX * 0.45 * pa,
+                         cell.startY + (gy - cell.startY) * pe + cell.arcY * 0.45 * pa, cellW * 0.35, 0.3 * arc1 * cell.fade);
           }
         } else {
           const arc2 = Math.sin(t2 * Math.PI);
@@ -549,8 +549,8 @@
           y = gy + (targetY - gy) * e2 + cell.arcY * arc2;
           glow = Math.max(glow, 0.55 * arc2);
           const pt = Math.max(0, t2 - 0.05), pe = cubicEase(pt), pa = Math.sin(pt * Math.PI);
-          glowing.push("·", gx + (targetX - gx) * pe + cell.arcX * pa,
-                       gy + (targetY - gy) * pe + cell.arcY * pa, 0.4 * arc2 * cell.fade);
+          glowing.push(gx + (targetX - gx) * pe + cell.arcX * pa,
+                       gy + (targetY - gy) * pe + cell.arcY * pa, cellW * 0.42, 0.4 * arc2 * cell.fade);
         }
       }
 
@@ -649,21 +649,30 @@
         }
       }
 
-      // Shimmer: a few random characters twinkle each moment.
+      // Shimmer: a few random particles twinkle each moment.
       if (p >= 1 && hash(cell.c, cell.r, Math.floor(t * 4)) > 0.996) glow = Math.max(glow, 0.6);
 
-      if (ch === " ") continue;
+      if (ch === " " && t1 > 0 && t2 >= 1) continue;
       if (color !== lastColor) { ctx.fillStyle = color; lastColor = color; }
       if (alpha !== lastAlpha) { ctx.globalAlpha = alpha; lastAlpha = alpha; }
-      ctx.fillText(ch, x, y);
-      if (glow > 0.03) glowing.push(ch, x, y, glow * cell.fade);
+      // Render each cell as a crisp glowing circular drone/light particle.
+      const px = x + cellW * 0.5, py = y + cellH * 0.5;
+      const rad = t1 === 0 ? cellW * 0.3
+                : t2 < 0.92 ? cellW * 0.52
+                : cellW * (0.28 + cell.ink * 0.46);
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, 6.283);
+      ctx.fill();
+      if (glow > 0.03) glowing.push(px, py, rad * 1.15, glow * cell.fade);
     }
 
-    // Light overlay for glowing characters: fades smoothly with the glow amount.
+    // Light overlay for glowing particles: fades smoothly with the glow amount.
     ctx.fillStyle = dark ? "#ffffff" : "#000000";
     for (let i = 0; i < glowing.length; i += 4) {
       ctx.globalAlpha = Math.min(1, glowing[i + 3] * 0.8);
-      ctx.fillText(glowing[i], glowing[i + 1], glowing[i + 2]);
+      ctx.beginPath();
+      ctx.arc(glowing[i], glowing[i + 1], glowing[i + 2], 0, 6.283);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
 
@@ -914,6 +923,7 @@
     nextHeartTime = 0;
     questionShown = false;
     if (loveModal) loveModal.hidden = true;
+    if (letterModal) letterModal.hidden = true;
   }
 
   // ---------- Loading photos ----------
@@ -938,9 +948,12 @@
   const loveInput = document.getElementById("love-input");
   const loveError = document.getElementById("love-error");
   const loveClose = document.getElementById("love-close");
+  const letterModal = document.getElementById("letter-modal");
+  const letterClose = document.getElementById("letter-close");
   const showToast = (html) => { toast.innerHTML = html; toast.hidden = !html; };
 
   if (loveClose && loveModal) loveClose.addEventListener("click", () => { loveModal.hidden = true; });
+  if (letterClose && letterModal) letterClose.addEventListener("click", () => { letterModal.hidden = true; });
   if (loveForm && loveInput && loveModal) {
     loveForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -948,11 +961,10 @@
       if (clean === "mydove") {
         loveModal.hidden = true;
         if (loveError) loveError.hidden = true;
-        for (let i = 0; i < 45; i++) {
+        for (let i = 0; i < 55; i++) {
           spawnHeart(stage.w * (0.15 + Math.random() * 0.7), stage.h * (0.35 + Math.random() * 0.45), true);
         }
-        showToast("Always, My Dove ❤️");
-        setTimeout(() => { if (!calib) showToast(""); }, 5000);
+        if (letterModal) letterModal.hidden = false;
       } else {
         if (loveError) loveError.hidden = false;
         loveForm.classList.remove("shake");
@@ -1037,7 +1049,7 @@
   document.addEventListener("pointerleave", () => { mouse.active = false; });
   window.addEventListener("blur", () => { mouse.active = false; });
   window.addEventListener("pointerdown", (e) => {
-    if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls, #love-modal")) return;
+    if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls, #love-modal, #letter-modal")) return;
     if (calib && calib.done) { calib = null; showToast(""); return; }
     if (calib) { calibClick(e.clientX, e.clientY); return; }
     setMouse(e.clientX, e.clientY);

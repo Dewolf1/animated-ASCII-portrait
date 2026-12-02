@@ -23,12 +23,32 @@
   <div id="love-modal" hidden>
     <form id="love-form" autocomplete="off">
       <button type="button" id="love-close" aria-label="Close">&times;</button>
-      <h2>When do you fall for me?</h2>
+      <h2>Who do I love?</h2>
       <p class="love-sub">Enter the secret password</p>
       <input id="love-input" type="text" placeholder="Password..." autocomplete="off" />
       <p id="love-error" hidden>Not quite... try again</p>
       <button type="submit" class="love-submit">Unlock</button>
     </form>
+  </div>
+
+  <div id="letter-modal" hidden>
+    <div id="letter-card">
+      <div class="letter-crest">&#10084;</div>
+      <h2 class="letter-title">For You, My Dove</h2>
+      <div class="letter-divider"></div>
+      <div class="letter-poem">
+        <p style="--d:0.25s">In a sky of a thousand drifting lights,</p>
+        <p style="--d:0.65s">every single spark found its way to your face.</p>
+        <p style="--d:1.05s">You are the quiet calm in my chaotic nights,</p>
+        <p style="--d:1.45s">my favorite home, my forever grace.</p>
+        <p class="stanza" style="--d:2.05s">If I had to choose in every lifetime anew,</p>
+        <p style="--d:2.45s">my heart would still fly straight to you.</p>
+      </div>
+      <p class="letter-sign" style="--d:2.95s">Always &amp; forever yours &hearts;</p>
+      <div class="letter-actions" style="--d:3.3s">
+        <button type="button" id="letter-close" class="love-submit">Admire Portrait</button>
+      </div>
+    </div>
   </div>
 
   <div id="controls" hidden>

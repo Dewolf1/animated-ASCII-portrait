@@ -46,6 +46,11 @@
   const mouse = { x: 0, y: 0, sx: 0, sy: 0, active: false, presence: 0 };
   const gaze = { x: 0, y: 0 };
   const ripples = [];
+  const hearts = [];
+  let loveBurstStage = 0;
+  let nextHeartTime = 0;
+  const LOVE_START = REVEAL_SECONDS + 0.6;
+  const HEART_COLORS = ["#ff3b6b", "#ff6b9d", "#ff1e56", "#ff85a1", "#ff4d79", "#ffb3c6"];
   const dust = Array.from({ length: 90 }, () => ({
     x: Math.random(), y: Math.random(), s: 0.2 + Math.random() * 0.8, p: Math.random() * 6.28,
   }));
@@ -686,7 +691,110 @@
     ctx.restore();
 
     if (dark) drawBloom(W, H);
+    drawLoveShow(t, W, H, dark);
     drawLens(t, dark);
+    ctx.restore();
+  }
+
+  function spawnHeart(x, y, burst = false) {
+    hearts.push({
+      x, y,
+      vx: (Math.random() - 0.5) * (burst ? 160 : 50),
+      vy: -(burst ? 70 + Math.random() * 140 : 45 + Math.random() * 85),
+      size: (burst ? 12 : 9) + Math.random() * 16,
+      age: 0,
+      life: 2.2 + Math.random() * 1.8,
+      wobble: Math.random() * 6.283,
+      rot: (Math.random() - 0.5) * 0.5,
+      color: HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)],
+    });
+  }
+
+  function drawHeartShape(x, y, size, rot, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(size / 16, size / 16);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.bezierCurveTo(0, -3, -10, -3, -10, 4);
+    ctx.bezierCurveTo(-10, 10, 0, 14, 0, 17);
+    ctx.bezierCurveTo(0, 14, 10, 10, 10, 4);
+    ctx.bezierCurveTo(10, -3, 0, -3, 0, 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Word-by-word "I love you" pop-up + continuous popping hearts after portrait assembly.
+  function drawLoveShow(t, W, H, dark) {
+    if (t < LOVE_START) return;
+    const lt = t - LOVE_START;
+
+    // Trigger celebratory bursts as each word pops in.
+    const wordTimes = [0, 0.75, 1.5];
+    while (loveBurstStage < wordTimes.length && lt >= wordTimes[loveBurstStage]) {
+      const bx = W * (0.35 + loveBurstStage * 0.15);
+      const by = H * 0.76;
+      for (let i = 0; i < 16; i++) spawnHeart(bx + (Math.random() - 0.5) * 60, by + (Math.random() - 0.5) * 30, true);
+      loveBurstStage++;
+    }
+
+    // Continuous stream of popping hearts across the scene.
+    if (t >= nextHeartTime && hearts.length < 140) {
+      spawnHeart(W * (0.12 + Math.random() * 0.76), H * (0.3 + Math.random() * 0.58), false);
+      nextHeartTime = t + 0.07;
+    }
+
+    // Update & draw hearts.
+    const dt = 1 / 60;
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      const h = hearts[i];
+      h.age += dt;
+      if (h.age >= h.life) { hearts.splice(i, 1); continue; }
+      const p = h.age / h.life;
+      h.x += (h.vx + Math.sin(h.age * 3.5 + h.wobble) * 24) * dt;
+      h.y += h.vy * dt;
+      h.vx *= 0.985;
+      const pop = h.age < 0.25 ? Math.sin((h.age / 0.25) * (Math.PI * 0.65)) * 1.25 : 1;
+      const alpha = p < 0.15 ? p / 0.15 : p > 0.7 ? (1 - p) / 0.3 : 1;
+      drawHeartShape(h.x, h.y, h.size * pop, h.rot + Math.sin(h.age * 2 + h.wobble) * 0.15, h.color, alpha * 0.9);
+    }
+
+    // Draw "I love you" popping up word by word.
+    const words = ["I", "love", "you"];
+    const fontSize = clamp(Math.round(W * 0.075), 28, 62);
+    ctx.save();
+    ctx.font = `700 ${fontSize}px Georgia, 'Times New Roman', serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    const gap = fontSize * 0.36;
+    const widths = words.map((w) => ctx.measureText(w).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (words.length - 1);
+    let cx = W * 0.5 - totalW * 0.5;
+    const cy = H * 0.77;
+    const heartbeat = lt > 2.0 ? 1 + Math.max(0, Math.sin((lt - 2.0) * 3.2)) * 0.05 : 1;
+
+    for (let i = 0; i < words.length; i++) {
+      const wt = lt - wordTimes[i];
+      const wCenter = cx + widths[i] * 0.5;
+      cx += widths[i] + gap;
+      if (wt <= 0) continue;
+      const popT = clamp(wt / 0.45, 0, 1);
+      const scale = (popT < 1 ? Math.sin(popT * Math.PI * 0.72) * 1.22 : 1) * heartbeat;
+      const alpha = clamp(wt / 0.25, 0, 1);
+
+      ctx.save();
+      ctx.translate(wCenter, cy);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = dark ? "rgba(255, 60, 120, 0.9)" : "rgba(220, 30, 80, 0.45)";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = dark ? "#ffe4ec" : "#c81d4e";
+      ctx.fillText(words[i], 0, 0);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -792,13 +900,20 @@
     if (fadeIn > 0) { ctx.fillStyle = `rgba(0,0,0,${fadeIn})`; ctx.fillRect(S.x, S.y, S.w, S.h); }
   }
 
+  function resetShow() {
+    startTime = performance.now();
+    hearts.length = 0;
+    loveBurstStage = 0;
+    nextHeartTime = 0;
+  }
+
   // ---------- Loading photos ----------
   function load(src, newSettings) {
     const img = new Image();
     img.onload = () => {
       image = img;
       if (newSettings) settings = newSettings;
-      startTime = performance.now();
+      resetShow();
       build();
     };
     img.src = src;
@@ -834,7 +949,7 @@
   if (controls) {
     controls.addEventListener("click", (e) => {
       const act = e.target.dataset && e.target.dataset.act;
-      if (act === "replay") startTime = performance.now();
+      if (act === "replay") resetShow();
       if (act === "calib") startCalib();
       if (act === "theme") { theme = theme === "dark" ? "paper" : "dark"; localStorage.setItem("ascii-theme", theme); applyTheme(); }
     });
@@ -890,6 +1005,9 @@
     if (calib) { calibClick(e.clientX, e.clientY); return; }
     setMouse(e.clientX, e.clientY);
     ripples.push({ x: e.clientX, y: e.clientY, t: (performance.now() - startTime) / 1000 });
+    if ((performance.now() - startTime) / 1000 >= LOVE_START) {
+      for (let i = 0; i < 8; i++) spawnHeart(e.clientX, e.clientY, true);
+    }
   });
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
@@ -902,7 +1020,7 @@
       const a = document.createElement("a");
       a.download = "animated-ascii-portrait.png"; a.href = out.toDataURL("image/png"); a.click();
     }
-    if (k === "r") startTime = performance.now();
+    if (k === "r") resetShow();
     if (k === "d") debug = !debug;
     if (k === "c") startCalib();
     if (k === "escape" && calib) { calib = null; showToast(""); }

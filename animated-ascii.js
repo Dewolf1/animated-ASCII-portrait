@@ -49,7 +49,9 @@
   const hearts = [];
   let loveBurstStage = 0;
   let nextHeartTime = 0;
+  let questionShown = false;
   const LOVE_START = REVEAL_SECONDS + 0.6;
+  const QUESTION_START = LOVE_START + 3.4;
   const HEART_COLORS = ["#ff3b6b", "#ff6b9d", "#ff1e56", "#ff85a1", "#ff4d79", "#ffb3c6"];
   const dust = Array.from({ length: 90 }, () => ({
     x: Math.random(), y: Math.random(), s: 0.2 + Math.random() * 0.8, p: Math.random() * 6.28,
@@ -731,6 +733,13 @@
     if (t < LOVE_START) return;
     const lt = t - LOVE_START;
 
+    if (!questionShown && t >= QUESTION_START && loveModal && (!calib || calib.done)) {
+      questionShown = true;
+      loveModal.hidden = false;
+      if (loveError) loveError.hidden = true;
+      if (loveInput) loveInput.value = "";
+    }
+
     // Trigger celebratory bursts as each word pops in.
     const wordTimes = [0, 0.75, 1.5];
     while (loveBurstStage < wordTimes.length && lt >= wordTimes[loveBurstStage]) {
@@ -903,6 +912,8 @@
     hearts.length = 0;
     loveBurstStage = 0;
     nextHeartTime = 0;
+    questionShown = false;
+    if (loveModal) loveModal.hidden = true;
   }
 
   // ---------- Loading photos ----------
@@ -922,7 +933,35 @@
   const welcome = document.getElementById("welcome");
   const toast = document.getElementById("toast");
   const controls = document.getElementById("controls");
+  const loveModal = document.getElementById("love-modal");
+  const loveForm = document.getElementById("love-form");
+  const loveInput = document.getElementById("love-input");
+  const loveError = document.getElementById("love-error");
+  const loveClose = document.getElementById("love-close");
   const showToast = (html) => { toast.innerHTML = html; toast.hidden = !html; };
+
+  if (loveClose && loveModal) loveClose.addEventListener("click", () => { loveModal.hidden = true; });
+  if (loveForm && loveInput && loveModal) {
+    loveForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const clean = loveInput.value.trim().toLowerCase().replace(/\s+/g, "");
+      if (clean === "mydove") {
+        loveModal.hidden = true;
+        if (loveError) loveError.hidden = true;
+        for (let i = 0; i < 45; i++) {
+          spawnHeart(stage.w * (0.15 + Math.random() * 0.7), stage.h * (0.35 + Math.random() * 0.45), true);
+        }
+        showToast("Always, My Dove ❤️");
+        setTimeout(() => { if (!calib) showToast(""); }, 5000);
+      } else {
+        if (loveError) loveError.hidden = false;
+        loveForm.classList.remove("shake");
+        void loveForm.offsetWidth;
+        loveForm.classList.add("shake");
+        loveInput.focus();
+      }
+    });
+  }
 
   function loadFile(file) {
     if (!file || (file.type && !file.type.startsWith("image/"))) return;
@@ -998,7 +1037,7 @@
   document.addEventListener("pointerleave", () => { mouse.active = false; });
   window.addEventListener("blur", () => { mouse.active = false; });
   window.addEventListener("pointerdown", (e) => {
-    if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls")) return;
+    if (e.target.closest && e.target.closest("#welcome, #toast pre, #controls, #love-modal")) return;
     if (calib && calib.done) { calib = null; showToast(""); return; }
     if (calib) { calibClick(e.clientX, e.clientY); return; }
     setMouse(e.clientX, e.clientY);
@@ -1008,6 +1047,7 @@
     }
   });
   window.addEventListener("keydown", (e) => {
+    if (e.target && e.target.tagName === "INPUT") return;
     const k = e.key.toLowerCase();
     if (k === "t") { theme = theme === "dark" ? "paper" : "dark"; localStorage.setItem("ascii-theme", theme); applyTheme(); }
     if (k === "s") {   // save the current frame
